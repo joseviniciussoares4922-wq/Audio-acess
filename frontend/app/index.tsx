@@ -10,6 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { router } from 'expo-router';
 import { AccessibilityProvider, useAccessibility } from '../contexts/AccessibilityContext';
 import { AudioProvider, useAudio } from '../contexts/AudioContext';
 import { AccessibleButton } from '../components/AccessibleButton';
