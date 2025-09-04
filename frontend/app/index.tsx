@@ -568,6 +568,12 @@ const styles = StyleSheet.create({
     minHeight: 36,
     minWidth: 80,
   },
+  advancedButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+    minWidth: 85,
+  },
   mergeButton: {
     marginTop: 16,
   },
