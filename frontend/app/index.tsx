@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 import { AccessibilityProvider, useAccessibility } from '../contexts/AccessibilityContext';
 import { AudioProvider, useAudio } from '../contexts/AudioContext';
 import { AccessibleButton } from '../components/AccessibleButton';
+import { KeyboardHandler } from '../components/KeyboardHandler';
 import { Ionicons } from '@expo/vector-icons';
 import * as MediaLibrary from 'expo-media-library';
 
