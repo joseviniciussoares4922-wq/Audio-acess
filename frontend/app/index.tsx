@@ -501,19 +501,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   
-  // Buttons
-  accessibilityButton: {
-    marginBottom: 12,
-  },
-  importButton: {
-    marginBottom: 12,
-  },
-  playButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    minHeight: 36,
-  },
-  
   // Audio items
   audioItem: {
     flexDirection: 'row',
@@ -527,6 +514,10 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 12,
   },
+  audioActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
   audioName: {
     fontSize: 16,
     fontWeight: '600',
@@ -536,6 +527,59 @@ const styles = StyleSheet.create({
   audioDetails: {
     fontSize: 14,
     color: '#b8b8b8',
+  },
+  
+  // Buttons
+  accessibilityButton: {
+    marginBottom: 12,
+  },
+  importButton: {
+    marginBottom: 12,
+  },
+  playButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+    minWidth: 90,
+  },
+  editButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+    minWidth: 80,
+  },
+  mergeButton: {
+    marginTop: 16,
+  },
+  
+  // Quick Actions
+  quickActionsSection: {
+    marginBottom: 32,
+  },
+  quickActionsGrid: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  quickActionButton: {
+    flex: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  
+  // Keyboard shortcuts
+  keyboardSection: {
+    marginBottom: 32,
+  },
+  shortcutsContainer: {
+    backgroundColor: '#2d2d44',
+    padding: 16,
+    borderRadius: 12,
+  },
+  shortcutText: {
+    fontSize: 14,
+    color: '#b8b8b8',
+    marginBottom: 8,
+    lineHeight: 20,
   },
   
   // Screen reader info
