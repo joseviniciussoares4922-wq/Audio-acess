@@ -267,6 +267,16 @@ const HomeScreen: React.FC = () => {
                       icon={<Ionicons name="create" size={16} color="#ffffff" />}
                       style={styles.editButton}
                     />
+                    
+                    <AccessibleButton
+                      title="Avançado"
+                      onPress={() => router.push(`/advanced?audioId=${audioFile.id}`)}
+                      variant="secondary"
+                      accessibilityLabel={`Processamento avançado para ${audioFile.name}`}
+                      accessibilityHint="Abre ferramentas avançadas como equalização e redução de ruído"
+                      icon={<Ionicons name="options" size={16} color="#ffffff" />}
+                      style={styles.advancedButton}
+                    />
                   </View>
                 </View>
               ))}
