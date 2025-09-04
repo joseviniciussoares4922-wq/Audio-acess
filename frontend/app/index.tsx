@@ -429,26 +429,7 @@ const HomeScreen: React.FC = () => {
   );
 };
 
-const MainApp: React.FC = () => {
-  return (
-    <AccessibilityProvider>
-      <AudioProvider>
-        <KeyboardHandler
-          onSpacePress={() => {
-            // This will be handled by the HomeScreen component
-          }}
-          onEnterPress={() => {
-            // This will be handled by the HomeScreen component
-          }}
-        >
-          <HomeScreen />
-        </KeyboardHandler>
-      </AudioProvider>
-    </AccessibilityProvider>
-  );
-};
-
-export default MainApp;
+export default HomeScreen;
 
 const styles = StyleSheet.create({
   container: {
