@@ -424,7 +424,16 @@ const MainApp: React.FC = () => {
   return (
     <AccessibilityProvider>
       <AudioProvider>
-        <HomeScreen />
+        <KeyboardHandler
+          onSpacePress={() => {
+            // This will be handled by the HomeScreen component
+          }}
+          onEnterPress={() => {
+            // This will be handled by the HomeScreen component
+          }}
+        >
+          <HomeScreen />
+        </KeyboardHandler>
       </AudioProvider>
     </AccessibilityProvider>
   );
