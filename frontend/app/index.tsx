@@ -1,30 +1,439 @@
-import { Text, View, StyleSheet, Image } from "react-native";
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  SafeAreaView,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { AccessibilityProvider, useAccessibility } from '../contexts/AccessibilityContext';
+import { AudioProvider, useAudio } from '../contexts/AudioContext';
+import { AccessibleButton } from '../components/AccessibleButton';
+import { Ionicons } from '@expo/vector-icons';
+import * as MediaLibrary from 'expo-media-library';
 
-const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+const HomeScreen: React.FC = () => {
+  const { isHighContrast, toggleHighContrast, isScreenReaderEnabled, fontSize } = useAccessibility();
+  const { audioFiles, importAudio, currentAudio, isPlaying, playAudio, pauseAudio } = useAudio();
+  const [hasMediaPermission, setHasMediaPermission] = useState(false);
 
-export default function Index() {
-  console.log(EXPO_PUBLIC_BACKEND_URL, "EXPO_PUBLIC_BACKEND_URL");
+  useEffect(() => {
+    // Request media library permissions
+    const requestPermissions = async () => {
+      try {
+        const { status } = await MediaLibrary.requestPermissionsAsync();
+        setHasMediaPermission(status === 'granted');
+        
+        if (status !== 'granted') {
+          Alert.alert(
+            'Permissão Necessária',
+            'Este aplicativo precisa de acesso aos arquivos de mídia para importar áudios.',
+            [{ text: 'OK' }]
+          );
+        }
+      } catch (error) {
+        console.error('Error requesting permissions:', error);
+      }
+    };
+
+    requestPermissions();
+  }, []);
+
+  const handleImportAudio = async () => {
+    try {
+      await importAudio();
+    } catch (error) {
+      Alert.alert('Erro', error instanceof Error ? error.message : 'Erro ao importar áudio');
+    }
+  };
+
+  const handlePlayPause = async (audioFile: any) => {
+    try {
+      if (isPlaying && currentAudio?.id === audioFile.id) {
+        await pauseAudio();
+      } else {
+        await playAudio(audioFile);
+      }
+    } catch (error) {
+      Alert.alert('Erro', 'Erro ao reproduzir áudio');
+    }
+  };
+
+  const formatDuration = (milliseconds: number): string => {
+    const minutes = Math.floor(milliseconds / 60000);
+    const seconds = Math.floor((milliseconds % 60000) / 1000);
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+  };
 
   return (
-    <View style={styles.container}>
-      <Image
-        source={require("../assets/images/app-image.png")}
-        style={styles.image}
-      />
-    </View>
+    <SafeAreaView style={[styles.container, isHighContrast && styles.highContrastContainer]}>
+      <StatusBar style={isHighContrast ? 'light' : 'auto'} />
+      
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.keyboardView}
+      >
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header */}
+          <View style={styles.header}>
+            <Text
+              style={[
+                styles.title,
+                fontSize === 'large' && styles.largeFontSize,
+                fontSize === 'small' && styles.smallFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityRole="header"
+              accessibilityLabel="Audio Acess - Editor de Áudio Acessível"
+            >
+              Audio Acess
+            </Text>
+            
+            <Text
+              style={[
+                styles.subtitle,
+                fontSize === 'large' && styles.largeSubtitleSize,
+                fontSize === 'small' && styles.smallSubtitleSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityLabel="Editor de áudio acessível para todos"
+            >
+              Editor de áudio acessível para todos
+            </Text>
+          </View>
+
+          {/* Accessibility Controls */}
+          <View style={styles.accessibilitySection}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                fontSize === 'large' && styles.largeFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityRole="header"
+            >
+              Configurações de Acessibilidade
+            </Text>
+            
+            <AccessibleButton
+              title={isHighContrast ? 'Desativar Alto Contraste' : 'Ativar Alto Contraste'}
+              onPress={toggleHighContrast}
+              variant="secondary"
+              accessibilityLabel={`${isHighContrast ? 'Desativar' : 'Ativar'} modo de alto contraste`}
+              accessibilityHint="Melhora a visibilidade para pessoas com baixa visão"
+              icon={<Ionicons name="contrast" size={20} color="#ffffff" />}
+              style={styles.accessibilityButton}
+            />
+            
+            {isScreenReaderEnabled && (
+              <Text
+                style={[
+                  styles.screenReaderInfo,
+                  fontSize === 'large' && styles.largeFontSize,
+                  isHighContrast && styles.highContrastText,
+                ]}
+                accessible={true}
+              >
+                ✓ Leitor de tela ativo
+              </Text>
+            )}
+          </View>
+
+          {/* Audio Import Section */}
+          <View style={styles.audioSection}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                fontSize === 'large' && styles.largeFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityRole="header"
+            >
+              Importar Áudio
+            </Text>
+            
+            <AccessibleButton
+              title="Importar Áudio do Dispositivo"
+              onPress={handleImportAudio}
+              variant="primary"
+              disabled={!hasMediaPermission}
+              accessibilityLabel="Importar arquivo de áudio do dispositivo"
+              accessibilityHint="Selecione um arquivo de áudio para editar"
+              icon={<Ionicons name="musical-notes" size={20} color="#ffffff" />}
+              style={styles.importButton}
+            />
+            
+            {!hasMediaPermission && (
+              <Text
+                style={[
+                  styles.permissionWarning,
+                  fontSize === 'large' && styles.largeFontSize,
+                  isHighContrast && styles.highContrastText,
+                ]}
+                accessible={true}
+                accessibilityLabel="Aviso: Permissão necessária para acessar arquivos de mídia"
+              >
+                ⚠️ Permissão necessária para acessar arquivos de mídia
+              </Text>
+            )}
+          </View>
+
+          {/* Audio Files List */}
+          {audioFiles.length > 0 && (
+            <View style={styles.audioListSection}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  fontSize === 'large' && styles.largeFontSize,
+                  isHighContrast && styles.highContrastText,
+                ]}
+                accessible={true}
+                accessibilityRole="header"
+              >
+                Áudios Importados ({audioFiles.length})
+              </Text>
+              
+              {audioFiles.map((audioFile) => (
+                <View
+                  key={audioFile.id}
+                  style={[
+                    styles.audioItem,
+                    isHighContrast && styles.highContrastBorder,
+                  ]}
+                >
+                  <View style={styles.audioInfo}>
+                    <Text
+                      style={[
+                        styles.audioName,
+                        fontSize === 'large' && styles.largeFontSize,
+                        fontSize === 'small' && styles.smallFontSize,
+                        isHighContrast && styles.highContrastText,
+                      ]}
+                      accessible={true}
+                      accessibilityLabel={`Nome do arquivo: ${audioFile.name}`}
+                    >
+                      {audioFile.name}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.audioDetails,
+                        fontSize === 'large' && styles.largeFontSize,
+                        fontSize === 'small' && styles.smallFontSize,
+                        isHighContrast && styles.highContrastText,
+                      ]}
+                      accessible={true}
+                      accessibilityLabel={`Duração: ${formatDuration(audioFile.duration)}, Formato: ${audioFile.format}`}
+                    >
+                      {formatDuration(audioFile.duration)} • {audioFile.format.toUpperCase()}
+                    </Text>
+                  </View>
+                  
+                  <AccessibleButton
+                    title={isPlaying && currentAudio?.id === audioFile.id ? 'Pausar' : 'Reproduzir'}
+                    onPress={() => handlePlayPause(audioFile)}
+                    variant={isPlaying && currentAudio?.id === audioFile.id ? 'danger' : 'primary'}
+                    accessibilityLabel={`${isPlaying && currentAudio?.id === audioFile.id ? 'Pausar' : 'Reproduzir'} ${audioFile.name}`}
+                    icon={
+                      <Ionicons
+                        name={isPlaying && currentAudio?.id === audioFile.id ? 'pause' : 'play'}
+                        size={16}
+                        color="#ffffff"
+                      />
+                    }
+                    style={styles.playButton}
+                  />
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Text
+              style={[
+                styles.footerText,
+                fontSize === 'large' && styles.largeFontSize,
+                fontSize === 'small' && styles.smallFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityLabel="Criado por Vinícius Soares"
+            >
+              Criado por Vinícius Soares
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
-}
+};
+
+const MainApp: React.FC = () => {
+  return (
+    <AccessibilityProvider>
+      <AudioProvider>
+        <HomeScreen />
+      </AudioProvider>
+    </AccessibilityProvider>
+  );
+};
+
+export default MainApp;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0c0c0c",
-    alignItems: "center",
-    justifyContent: "center",
+    backgroundColor: '#1a1a2e',
   },
-  image: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
+  highContrastContainer: {
+    backgroundColor: '#000000',
+    borderWidth: 2,
+    borderColor: '#ffffff',
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 40,
+  },
+  
+  // Header
+  header: {
+    alignItems: 'center',
+    marginBottom: 32,
+  },
+  title: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#ffffff',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  subtitle: {
+    fontSize: 16,
+    color: '#b8b8b8',
+    textAlign: 'center',
+  },
+  
+  // Font sizes
+  largeFontSize: {
+    fontSize: 20,
+  },
+  smallFontSize: {
+    fontSize: 14,
+  },
+  largeSubtitleSize: {
+    fontSize: 18,
+  },
+  smallSubtitleSize: {
+    fontSize: 14,
+  },
+  
+  // Sections
+  accessibilitySection: {
+    marginBottom: 32,
+  },
+  audioSection: {
+    marginBottom: 32,
+  },
+  audioListSection: {
+    marginBottom: 32,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 16,
+  },
+  
+  // Buttons
+  accessibilityButton: {
+    marginBottom: 12,
+  },
+  importButton: {
+    marginBottom: 12,
+  },
+  playButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    minHeight: 36,
+  },
+  
+  // Audio items
+  audioItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#2d2d44',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+  },
+  audioInfo: {
+    flex: 1,
+    marginRight: 12,
+  },
+  audioName: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 4,
+  },
+  audioDetails: {
+    fontSize: 14,
+    color: '#b8b8b8',
+  },
+  
+  // Screen reader info
+  screenReaderInfo: {
+    fontSize: 14,
+    color: '#4a90e2',
+    fontWeight: '500',
+  },
+  
+  // Permission warning
+  permissionWarning: {
+    fontSize: 14,
+    color: '#f39c12',
+    textAlign: 'center',
+  },
+  
+  // High contrast
+  highContrastText: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+  },
+  highContrastBorder: {
+    borderWidth: 1,
+    borderColor: '#ffffff',
+  },
+  
+  // Footer
+  footer: {
+    alignItems: 'center',
+    marginTop: 32,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#2d2d44',
+  },
+  footerText: {
+    fontSize: 14,
+    color: '#b8b8b8',
+    fontStyle: 'italic',
   },
 });
