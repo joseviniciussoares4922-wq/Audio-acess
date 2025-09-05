@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAccessibility } from '../contexts/AccessibilityContext';
 import { useAudio } from '../contexts/AudioContext';
+import { useAudioEffects } from '../contexts/AudioEffectsContext';
 import { AccessibleButton } from '../components/AccessibleButton';
 import { Ionicons } from '@expo/vector-icons';
 import { AudioProcessor } from '../utils/AudioProcessor';
