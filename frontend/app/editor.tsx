@@ -356,9 +356,9 @@ const AudioEditorScreen: React.FC = () => {
               <Ionicons name="volume-low" size={20} color={isHighContrast ? '#ffffff' : '#b8b8b8'} />
               <Slider
                 style={styles.volumeSlider}
-                value={editorVolume}
+                value={displayVolume}
                 minimumValue={0}
-                maximumValue={2}
+                maximumValue={200}
                 onValueChange={handleVolumeChange}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
@@ -366,7 +366,7 @@ const AudioEditorScreen: React.FC = () => {
                 accessible={true}
                 accessibilityLabel="Controle de volume"
                 accessibilityHint="Deslize para ajustar o volume de 0 a 200%"
-                accessibilityValue={{ text: `${Math.round(editorVolume * 100)}%` }}
+                accessibilityValue={{ text: `${Math.round(displayVolume)}%` }}
               />
               <Ionicons name="volume-high" size={20} color={isHighContrast ? '#ffffff' : '#b8b8b8'} />
             </View>
@@ -378,9 +378,9 @@ const AudioEditorScreen: React.FC = () => {
                 isHighContrast && styles.highContrastText,
               ]}
               accessible={true}
-              accessibilityLabel={`Volume atual: ${Math.round(editorVolume * 100)}%`}
+              accessibilityLabel={`Volume atual: ${Math.round(displayVolume)}%`}
             >
-              Volume: {Math.round(editorVolume * 100)}%
+              Volume: {Math.round(displayVolume)}% {displayVolume > 100 && '(Amplificado)'}
             </Text>
             
             <AccessibleButton
