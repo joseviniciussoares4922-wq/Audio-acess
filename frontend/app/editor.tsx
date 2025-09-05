@@ -362,6 +362,7 @@ const AudioEditorScreen: React.FC = () => {
                 minimumValue={0}
                 maximumValue={200}
                 onValueChange={handleVolumeChange}
+                onSlidingComplete={handleVolumeChangeComplete}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
                 thumbStyle={{ backgroundColor: '#4a90e2' }}
