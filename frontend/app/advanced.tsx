@@ -391,6 +391,16 @@ const AdvancedAudioScreen: React.FC = () => {
             >
               Volume: {Math.round(realtimeVolume)}% {realtimeVolume > 100 && '(Amplificado)'}
             </Text>
+            
+            <AccessibleButton
+              title="Aplicar Volume"
+              onPress={handleApplyVolumeEffect}
+              variant="primary"
+              accessibilityLabel={`Aplicar volume de ${Math.round(realtimeVolume)}% ao áudio`}
+              accessibilityHint="Aplica o volume configurado à reprodução atual"
+              icon={<Ionicons name="volume-high" size={20} color="#ffffff" />}
+              style={styles.applyVolumeButton}
+            />
           </View>
 
           {/* Equalizer Section */}
