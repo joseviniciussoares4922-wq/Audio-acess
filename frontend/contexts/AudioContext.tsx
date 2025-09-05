@@ -101,9 +101,13 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
 
   const playAudio = async (audioFile: AudioFile): Promise<void> => {
     try {
-      // Stop current audio if playing
+      // Stop and cleanup current audio if playing
       if (soundRef.current) {
-        await soundRef.current.unloadAsync();
+        try {
+          await soundRef.current.unloadAsync();
+        } catch (unloadError) {
+          console.log('Error unloading previous sound:', unloadError);
+        }
         soundRef.current = null;
       }
 
@@ -112,46 +116,76 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
         positionInterval.current = null;
       }
 
+      // Reset states
+      setIsPlaying(false);
+      setCurrentPosition(0);
+      setDuration(0);
+
       // Configure audio session
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
-        staysActiveInBackground: true,
+        staysActiveInBackground: false, // Changed to false to prevent conflicts
         playsInSilentModeIOS: true,
-        shouldDuckAndroid: true,
+        shouldDuckAndroid: false, // Changed to false to prevent conflicts
         playThroughEarpieceAndroid: false,
       });
 
-      const { sound } = await Audio.Sound.createAsync({ uri: audioFile.uri });
+      // Load the new audio
+      console.log('Loading audio:', audioFile.name);
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: audioFile.uri },
+        { shouldPlay: false, volume: volume }
+      );
+      
       soundRef.current = sound;
       setCurrentAudio(audioFile);
 
-      await sound.setVolumeAsync(volume);
-      await sound.playAsync();
-      setIsPlaying(true);
+      // Wait a moment for the sound to fully load
+      await new Promise(resolve => setTimeout(resolve, 100));
 
-      // Update position every second
-      positionInterval.current = setInterval(async () => {
-        if (soundRef.current) {
-          const status = await soundRef.current.getStatusAsync();
-          if (status.isLoaded) {
-            setCurrentPosition(status.positionMillis || 0);
-            setDuration(status.durationMillis || 0);
-            
-            if (status.didJustFinish) {
-              setIsPlaying(false);
-              setCurrentPosition(0);
-              if (positionInterval.current) {
-                clearInterval(positionInterval.current);
-                positionInterval.current = null;
+      // Check if sound is loaded before playing
+      const status = await sound.getStatusAsync();
+      if (status.isLoaded) {
+        setDuration(status.durationMillis || audioFile.duration);
+        
+        // Start playing
+        await sound.playAsync();
+        setIsPlaying(true);
+        console.log('Audio started playing:', audioFile.name);
+
+        // Update position every second
+        positionInterval.current = setInterval(async () => {
+          if (soundRef.current) {
+            try {
+              const currentStatus = await soundRef.current.getStatusAsync();
+              if (currentStatus.isLoaded) {
+                setCurrentPosition(currentStatus.positionMillis || 0);
+                
+                if (currentStatus.didJustFinish) {
+                  setIsPlaying(false);
+                  setCurrentPosition(0);
+                  if (positionInterval.current) {
+                    clearInterval(positionInterval.current);
+                    positionInterval.current = null;
+                  }
+                  console.log('Audio finished playing');
+                }
               }
+            } catch (statusError) {
+              console.log('Error getting audio status:', statusError);
             }
           }
-        }
-      }, 1000);
+        }, 500); // Reduced interval to 500ms for smoother updates
+
+      } else {
+        throw new Error('Audio failed to load properly');
+      }
 
     } catch (error) {
       console.error('Error playing audio:', error);
-      throw new Error('Erro ao reproduzir áudio.');
+      setIsPlaying(false);
+      setCurrentAudio(null);
+      throw new Error('Erro ao reproduzir áudio. Tente novamente.');
     }
   };
 
