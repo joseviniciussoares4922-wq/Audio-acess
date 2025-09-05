@@ -150,27 +150,50 @@ const AudioEditorScreen: React.FC = () => {
   const handleExportAudio = async () => {
     if (!selectedAudio) return;
     
-    try {
-      setIsProcessing(true);
-      const exportedUri = await audioProcessor.exportAudio(selectedAudio.uri, exportFormat);
-      
-      Alert.alert(
-        'Sucesso',
-        `Áudio exportado em formato ${exportFormat.toUpperCase()}!`,
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              console.log('Exported audio saved:', exportedUri);
+    // Request filename from user
+    Alert.prompt(
+      'Nome do Arquivo',
+      'Digite o nome para o arquivo exportado:',
+      [
+        {
+          text: 'Cancelar',
+          style: 'cancel',
+        },
+        {
+          text: 'Exportar',
+          onPress: async (filename) => {
+            if (!filename || filename.trim() === '') {
+              Alert.alert('Erro', 'Por favor, digite um nome válido para o arquivo.');
+              return;
+            }
+            
+            try {
+              setIsProcessing(true);
+              const exportedUri = await audioProcessor.exportAudio(selectedAudio.uri, exportFormat, filename.trim());
+              
+              Alert.alert(
+                'Sucesso',
+                `Áudio "${filename}" exportado em formato ${exportFormat.toUpperCase()}!`,
+                [
+                  {
+                    text: 'OK',
+                    onPress: () => {
+                      console.log('Exported audio saved:', exportedUri);
+                    }
+                  }
+                ]
+              );
+            } catch (error) {
+              Alert.alert('Erro', 'Erro ao exportar áudio: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
+            } finally {
+              setIsProcessing(false);
             }
           }
-        ]
-      );
-    } catch (error) {
-      Alert.alert('Erro', 'Erro ao exportar áudio: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
-    } finally {
-      setIsProcessing(false);
-    }
+        }
+      ],
+      'plain-text',
+      selectedAudio.name.split('.')[0] // Default to original filename without extension
+    );
   };
 
   const formatTime = (milliseconds: number): string => {
