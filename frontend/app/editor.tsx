@@ -56,17 +56,19 @@ const AudioEditorScreen: React.FC = () => {
     }
   };
 
-  const handleVolumeChange = async (newVolumePercent: number) => {
+  const handleVolumeChange = (newVolumePercent: number) => {
+    // Update display immediately for smooth UI
+    setDisplayVolume(newVolumePercent);
+    setEditorVolume(Math.min(1.0, newVolumePercent / 100));
+  };
+
+  const handleVolumeChangeComplete = async (finalVolumePercent: number) => {
     try {
-      // Convert percentage (0-200%) to volume (0.0-1.0)
-      const actualVolume = Math.min(1.0, newVolumePercent / 100);
-      setDisplayVolume(newVolumePercent);
-      setEditorVolume(actualVolume);
-      
-      // Apply immediately to current playback
+      // Apply final volume change when user stops dragging
+      const actualVolume = Math.min(1.0, finalVolumePercent / 100);
       await setVolume(actualVolume);
     } catch (error) {
-      console.log('Error setting volume in editor:', error);
+      console.log('Error setting final volume in editor:', error);
     }
   };
 
