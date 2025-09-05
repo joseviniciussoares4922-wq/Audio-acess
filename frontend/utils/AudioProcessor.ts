@@ -140,14 +140,15 @@ export class AudioProcessor {
   /**
    * Export audio in different formats
    */
-  async exportAudio(inputUri: string, format: 'wav' | 'mp3' | 'flac' | 'aac'): Promise<string> {
+  async exportAudio(inputUri: string, format: 'wav' | 'mp3' | 'flac' | 'aac', customFilename?: string): Promise<string> {
     try {
       // Ensure output directory exists
       await this.initializeOutputDirectory();
 
-      const fileName = inputUri.split('/').pop() || 'audio';
-      const baseName = fileName.split('.')[0];
-      const outputFileName = this.generateOutputFileName(baseName, 'exported', format);
+      const originalFileName = inputUri.split('/').pop() || 'audio';
+      const baseName = customFilename || originalFileName.split('.')[0];
+      const timestamp = Date.now();
+      const outputFileName = `${baseName}_${timestamp}.${format}`;
       const outputUri = `${this.outputDirectory}${outputFileName}`;
 
       // Copy file with new extension (placeholder for format conversion)
