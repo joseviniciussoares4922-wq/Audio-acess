@@ -21,19 +21,18 @@ import { AudioProcessor } from '../utils/AudioProcessor';
 
 const AdvancedAudioScreen: React.FC = () => {
   const { isHighContrast, fontSize } = useAccessibility();
-  const { audioFiles } = useAudio();
+  const { audioFiles, currentAudio, isPlaying, playAudio, pauseAudio, stopAudio, seekTo, currentPosition, duration } = useAudio();
+  const { 
+    realtimeVolume, realtimeLowFreq, realtimeMidFreq, realtimeHighFreq, realtimeNoiseReduction,
+    setRealtimeVolume, setRealtimeLowFreq, setRealtimeMidFreq, setRealtimeHighFreq, setRealtimeNoiseReduction,
+    resetAllEffects
+  } = useAudioEffects();
+  
   const params = useLocalSearchParams();
   const [selectedAudioId] = useState(params.audioId as string);
   const [audioProcessor] = useState(new AudioProcessor());
   const [isProcessing, setIsProcessing] = useState(false);
-  
-  // Equalizer settings
-  const [lowFreq, setLowFreq] = useState(0); // -10 to +10 dB
-  const [midFreq, setMidFreq] = useState(0);
-  const [highFreq, setHighFreq] = useState(0);
-  
-  // Noise reduction intensity
-  const [noiseReduction, setNoiseReduction] = useState(0); // 0 to 100%
+  const [exportFormat, setExportFormat] = useState<'wav' | 'mp3' | 'flac' | 'aac'>('wav');
 
   const selectedAudio = audioFiles.find(audio => audio.id === selectedAudioId);
 
