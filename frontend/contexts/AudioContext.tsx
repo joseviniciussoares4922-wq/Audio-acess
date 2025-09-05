@@ -190,9 +190,11 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
 
   const setVolume = async (newVolume: number): Promise<void> => {
     try {
-      setVolumeState(newVolume);
+      // Ensure volume is within valid range (0.0 - 1.0)
+      const clampedVolume = Math.max(0.0, Math.min(1.0, newVolume));
+      setVolumeState(clampedVolume);
       if (soundRef.current) {
-        await soundRef.current.setVolumeAsync(newVolume);
+        await soundRef.current.setVolumeAsync(clampedVolume);
       }
     } catch (error) {
       console.error('Error setting volume:', error);
