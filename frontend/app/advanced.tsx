@@ -885,6 +885,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 16,
   },
+  applyVolumeButton: {
+    marginTop: 8,
+    marginBottom: 16,
+  },
   
   // Equalizer
   frequencyControl: {
