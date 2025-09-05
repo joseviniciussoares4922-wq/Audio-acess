@@ -126,11 +126,24 @@ const AudioEditorScreen: React.FC = () => {
     
     try {
       setIsProcessing(true);
+      
+      // Validate trim values
+      if (trimStart >= trimEnd) {
+        Alert.alert('Erro', 'O ponto inicial deve ser menor que o ponto final.');
+        return;
+      }
+      
+      if (trimEnd - trimStart < 1000) {
+        Alert.alert('Erro', 'O áudio deve ter pelo menos 1 segundo de duração.');
+        return;
+      }
+      
+      console.log(`Applying trim: ${formatTime(trimStart)} to ${formatTime(trimEnd)}`);
       const processedUri = await audioProcessor.trimAudio(selectedAudio.uri, trimStart, trimEnd);
       
       Alert.alert(
         'Sucesso',
-        'Áudio cortado com sucesso!',
+        `Áudio cortado com sucesso!\nDe ${formatTime(trimStart)} até ${formatTime(trimEnd)}`,
         [
           {
             text: 'OK',
