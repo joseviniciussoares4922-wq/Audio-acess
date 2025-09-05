@@ -64,9 +64,10 @@ const AudioEditorScreen: React.FC = () => {
 
   const handleVolumeChangeComplete = async (finalVolumePercent: number) => {
     try {
-      // Apply final volume change when user stops dragging
+      // Apply final volume change when user stops dragging - this prevents stuttering
       const actualVolume = Math.min(1.0, finalVolumePercent / 100);
       await setVolume(actualVolume);
+      console.log(`Volume applied: ${finalVolumePercent}%`);
     } catch (error) {
       console.log('Error setting final volume in editor:', error);
     }
@@ -74,19 +75,23 @@ const AudioEditorScreen: React.FC = () => {
 
   const handleSeek = async (position: number) => {
     if (selectedAudio) {
-      const seekPosition = Math.max(trimStart, Math.min(position, trimEnd));
-      await seekTo(seekPosition);
+      // Don't restrict seek to trim bounds - let user navigate freely
+      await seekTo(position);
     }
   };
 
   const handleTrimStartChange = (value: number) => {
-    const newStart = Math.min(value, trimEnd - 1000); // Ensure at least 1 second difference
+    // Allow trim start from 0 and ensure it's less than trim end
+    const newStart = Math.max(0, Math.min(value, trimEnd - 1000)); // Min 1 second difference
     setTrimStart(newStart);
+    console.log(`Trim start set to: ${formatTime(newStart)}`);
   };
 
   const handleTrimEndChange = (value: number) => {
-    const newEnd = Math.max(value, trimStart + 1000); // Ensure at least 1 second difference
+    // Ensure trim end is greater than trim start
+    const newEnd = Math.max(trimStart + 1000, Math.min(value, selectedAudio.duration)); // Min 1 second difference
     setTrimEnd(newEnd);
+    console.log(`Trim end set to: ${formatTime(newEnd)}`);
   };
 
   const handleApplyVolumeBoost = async () => {
