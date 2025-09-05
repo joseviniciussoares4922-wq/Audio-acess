@@ -82,14 +82,14 @@ const AudioEditorScreen: React.FC = () => {
 
   const handleTrimStartChange = (value: number) => {
     // Allow trim start from 0 and ensure it's less than trim end
-    const newStart = Math.max(0, Math.min(value, trimEnd - 1000)); // Min 1 second difference
+    const newStart = Math.max(0, Math.min(value, trimEnd - 1000)); // Min 1 second difference, can start from 0
     setTrimStart(newStart);
     console.log(`Trim start set to: ${formatTime(newStart)}`);
   };
 
   const handleTrimEndChange = (value: number) => {
     // Ensure trim end is greater than trim start
-    const newEnd = Math.max(trimStart + 1000, Math.min(value, selectedAudio.duration)); // Min 1 second difference
+    const newEnd = Math.max(trimStart + 1000, Math.min(value, selectedAudio?.duration || 0)); // Min 1 second difference
     setTrimEnd(newEnd);
     console.log(`Trim end set to: ${formatTime(newEnd)}`);
   };
