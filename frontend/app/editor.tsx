@@ -38,7 +38,9 @@ const AudioEditorScreen: React.FC = () => {
     if (selectedAudio && selectedAudio.duration) {
       setTrimEnd(selectedAudio.duration);
     }
-  }, [selectedAudio]);
+    // Initialize display volume
+    setDisplayVolume(Math.round(editorVolume * 100));
+  }, [selectedAudio, editorVolume]);
 
   const handlePlayPause = async () => {
     try {
@@ -54,9 +56,18 @@ const AudioEditorScreen: React.FC = () => {
     }
   };
 
-  const handleVolumeChange = async (newVolume: number) => {
-    setEditorVolume(newVolume);
-    await setVolume(newVolume);
+  const handleVolumeChange = async (newVolumePercent: number) => {
+    try {
+      // Convert percentage (0-200%) to volume (0.0-1.0)
+      const actualVolume = Math.min(1.0, newVolumePercent / 100);
+      setDisplayVolume(newVolumePercent);
+      setEditorVolume(actualVolume);
+      
+      // Apply immediately to current playback
+      await setVolume(actualVolume);
+    } catch (error) {
+      console.log('Error setting volume in editor:', error);
+    }
   };
 
   const handleSeek = async (position: number) => {
