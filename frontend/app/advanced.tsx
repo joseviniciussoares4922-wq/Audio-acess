@@ -36,6 +36,26 @@ const AdvancedAudioScreen: React.FC = () => {
 
   const selectedAudio = audioFiles.find(audio => audio.id === selectedAudioId);
 
+  const handlePlayPause = async () => {
+    try {
+      if (!selectedAudio) return;
+      
+      if (isPlaying && currentAudio?.id === selectedAudio.id) {
+        await pauseAudio();
+      } else {
+        await playAudio(selectedAudio);
+      }
+    } catch (error) {
+      Alert.alert('Erro', 'Erro ao reproduzir áudio');
+    }
+  };
+
+  const handleSeek = async (position: number) => {
+    if (selectedAudio) {
+      await seekTo(position);
+    }
+  };
+
   const handleApplyEqualizer = async () => {
     if (!selectedAudio) return;
     
@@ -43,9 +63,9 @@ const AdvancedAudioScreen: React.FC = () => {
       setIsProcessing(true);
       const processedUri = await audioProcessor.adjustFrequency(
         selectedAudio.uri,
-        lowFreq,
-        midFreq,
-        highFreq
+        realtimeLowFreq,
+        realtimeMidFreq,
+        realtimeHighFreq
       );
       
       Alert.alert(
@@ -93,10 +113,36 @@ const AdvancedAudioScreen: React.FC = () => {
     }
   };
 
-  const handleResetEqualizer = () => {
-    setLowFreq(0);
-    setMidFreq(0);
-    setHighFreq(0);
+  const handleExportAudio = async () => {
+    if (!selectedAudio) return;
+    
+    try {
+      setIsProcessing(true);
+      const exportedUri = await audioProcessor.exportAudio(selectedAudio.uri, exportFormat);
+      
+      Alert.alert(
+        'Sucesso',
+        `Áudio exportado em formato ${exportFormat.toUpperCase()}!`,
+        [
+          {
+            text: 'OK',
+            onPress: () => {
+              console.log('Exported audio saved:', exportedUri);
+            }
+          }
+        ]
+      );
+    } catch (error) {
+      Alert.alert('Erro', 'Erro ao exportar áudio: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const formatTime = (milliseconds: number): string => {
+    const minutes = Math.floor(milliseconds / 60000);
+    const seconds = Math.floor((milliseconds % 60000) / 1000);
+    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
   const formatFrequency = (value: number): string => {
@@ -187,6 +233,134 @@ const AdvancedAudioScreen: React.FC = () => {
             </Text>
           </View>
 
+          {/* Playback Controls */}
+          <View style={styles.playbackSection}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                fontSize === 'large' && styles.largeFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityRole="header"
+            >
+              Controles de Reprodução
+            </Text>
+            
+            <View style={styles.playbackControls}>
+              <AccessibleButton
+                title={isPlaying && currentAudio?.id === selectedAudio.id ? 'Pausar' : 'Reproduzir'}
+                onPress={handlePlayPause}
+                variant="primary"
+                accessibilityLabel={`${isPlaying && currentAudio?.id === selectedAudio.id ? 'Pausar' : 'Reproduzir'} ${selectedAudio.name}`}
+                icon={
+                  <Ionicons
+                    name={isPlaying && currentAudio?.id === selectedAudio.id ? 'pause' : 'play'}
+                    size={20}
+                    color="#ffffff"
+                  />
+                }
+                style={styles.playButton}
+              />
+              
+              <AccessibleButton
+                title="Parar"
+                onPress={stopAudio}
+                variant="danger"
+                accessibilityLabel="Parar reprodução"
+                icon={<Ionicons name="stop" size={20} color="#ffffff" />}
+                style={styles.stopButton}
+              />
+            </View>
+
+            {/* Progress Bar */}
+            <View style={styles.progressContainer}>
+              <Text
+                style={[
+                  styles.timeText,
+                  fontSize === 'large' && styles.largeFontSize,
+                  isHighContrast && styles.highContrastText,
+                ]}
+                accessible={true}
+                accessibilityLabel={`Posição atual: ${formatTime(currentPosition)}`}
+              >
+                {formatTime(currentPosition)}
+              </Text>
+              
+              <Slider
+                style={styles.progressSlider}
+                value={currentPosition}
+                minimumValue={0}
+                maximumValue={duration || selectedAudio.duration}
+                onValueChange={handleSeek}
+                minimumTrackTintColor="#4a90e2"
+                maximumTrackTintColor="#6c757d"
+                thumbStyle={{ backgroundColor: '#4a90e2' }}
+                accessible={true}
+                accessibilityLabel="Controle de posição do áudio"
+                accessibilityHint="Deslize para navegar no áudio"
+              />
+              
+              <Text
+                style={[
+                  styles.timeText,
+                  fontSize === 'large' && styles.largeFontSize,
+                  isHighContrast && styles.highContrastText,
+                ]}
+                accessible={true}
+                accessibilityLabel={`Duração total: ${formatTime(duration || selectedAudio.duration)}`}
+              >
+                {formatTime(duration || selectedAudio.duration)}
+              </Text>
+            </View>
+          </View>
+
+          {/* Volume Control */}
+          <View style={styles.volumeSection}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                fontSize === 'large' && styles.largeFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityRole="header"
+            >
+              Volume em Tempo Real
+            </Text>
+            
+            <View style={styles.volumeContainer}>
+              <Ionicons name="volume-low" size={20} color={isHighContrast ? '#ffffff' : '#b8b8b8'} />
+              <Slider
+                style={styles.volumeSlider}
+                value={realtimeVolume}
+                minimumValue={0}
+                maximumValue={200}
+                onValueChange={setRealtimeVolume}
+                minimumTrackTintColor="#4a90e2"
+                maximumTrackTintColor="#6c757d"
+                thumbStyle={{ backgroundColor: '#4a90e2' }}
+                accessible={true}
+                accessibilityLabel="Controle de volume em tempo real"
+                accessibilityHint="Deslize para ajustar o volume de 0 a 200% em tempo real"
+                accessibilityValue={{ text: `${Math.round(realtimeVolume)}%` }}
+              />
+              <Ionicons name="volume-high" size={20} color={isHighContrast ? '#ffffff' : '#b8b8b8'} />
+            </View>
+            
+            <Text
+              style={[
+                styles.volumeText,
+                fontSize === 'large' && styles.largeFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityLabel={`Volume atual: ${Math.round(realtimeVolume)}%`}
+            >
+              Volume: {Math.round(realtimeVolume)}% {realtimeVolume > 100 && '(Amplificado)'}
+            </Text>
+          </View>
+
           {/* Equalizer Section */}
           <View style={styles.equalizerSection}>
             <Text
@@ -198,7 +372,7 @@ const AdvancedAudioScreen: React.FC = () => {
               accessible={true}
               accessibilityRole="header"
             >
-              Equalizador
+              Equalizador em Tempo Real
             </Text>
             
             <Text
@@ -210,7 +384,7 @@ const AdvancedAudioScreen: React.FC = () => {
               ]}
               accessible={true}
             >
-              Ajuste as frequências do áudio para melhorar a qualidade sonora.
+              Ajuste as frequências em tempo real enquanto o áudio toca.
             </Text>
 
             {/* Low Frequency */}
@@ -223,22 +397,22 @@ const AdvancedAudioScreen: React.FC = () => {
                 ]}
                 accessible={true}
               >
-                Graves (80-250 Hz): {formatFrequency(lowFreq)}
+                Graves (80-250 Hz): {formatFrequency(realtimeLowFreq)}
               </Text>
               <Slider
                 style={styles.frequencySlider}
-                value={lowFreq}
+                value={realtimeLowFreq}
                 minimumValue={-10}
                 maximumValue={10}
                 step={1}
-                onValueChange={setLowFreq}
+                onValueChange={setRealtimeLowFreq}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
                 thumbStyle={{ backgroundColor: '#4a90e2' }}
                 accessible={true}
-                accessibilityLabel="Controle de frequências graves"
+                accessibilityLabel="Controle de frequências graves em tempo real"
                 accessibilityHint="Deslize para ajustar graves de -10 a +10 decibéis"
-                accessibilityValue={{ text: formatFrequency(lowFreq) }}
+                accessibilityValue={{ text: formatFrequency(realtimeLowFreq) }}
               />
             </View>
 
@@ -252,22 +426,22 @@ const AdvancedAudioScreen: React.FC = () => {
                 ]}
                 accessible={true}
               >
-                Médios (250-4000 Hz): {formatFrequency(midFreq)}
+                Médios (250-4000 Hz): {formatFrequency(realtimeMidFreq)}
               </Text>
               <Slider
                 style={styles.frequencySlider}
-                value={midFreq}
+                value={realtimeMidFreq}
                 minimumValue={-10}
                 maximumValue={10}
                 step={1}
-                onValueChange={setMidFreq}
+                onValueChange={setRealtimeMidFreq}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
                 thumbStyle={{ backgroundColor: '#4a90e2' }}
                 accessible={true}
-                accessibilityLabel="Controle de frequências médias"
+                accessibilityLabel="Controle de frequências médias em tempo real"
                 accessibilityHint="Deslize para ajustar médios de -10 a +10 decibéis"
-                accessibilityValue={{ text: formatFrequency(midFreq) }}
+                accessibilityValue={{ text: formatFrequency(realtimeMidFreq) }}
               />
             </View>
 
@@ -281,45 +455,34 @@ const AdvancedAudioScreen: React.FC = () => {
                 ]}
                 accessible={true}
               >
-                Agudos (4000+ Hz): {formatFrequency(highFreq)}
+                Agudos (4000+ Hz): {formatFrequency(realtimeHighFreq)}
               </Text>
               <Slider
                 style={styles.frequencySlider}
-                value={highFreq}
+                value={realtimeHighFreq}
                 minimumValue={-10}
                 maximumValue={10}
                 step={1}
-                onValueChange={setHighFreq}
+                onValueChange={setRealtimeHighFreq}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
                 thumbStyle={{ backgroundColor: '#4a90e2' }}
                 accessible={true}
-                accessibilityLabel="Controle de frequências agudas"
+                accessibilityLabel="Controle de frequências agudas em tempo real"
                 accessibilityHint="Deslize para ajustar agudos de -10 a +10 decibéis"
-                accessibilityValue={{ text: formatFrequency(highFreq) }}
+                accessibilityValue={{ text: formatFrequency(realtimeHighFreq) }}
               />
             </View>
 
-            <View style={styles.equalizerActions}>
-              <AccessibleButton
-                title="Aplicar Equalização"
-                onPress={handleApplyEqualizer}
-                variant="primary"
-                disabled={isProcessing}
-                accessibilityLabel="Aplicar configurações de equalização ao áudio"
-                icon={<Ionicons name="musical-notes" size={20} color="#ffffff" />}
-                style={styles.actionButton}
-              />
-              
-              <AccessibleButton
-                title="Resetar"
-                onPress={handleResetEqualizer}
-                variant="secondary"
-                accessibilityLabel="Resetar todas as configurações de equalização"
-                icon={<Ionicons name="refresh" size={20} color="#ffffff" />}
-                style={styles.resetButton}
-              />
-            </View>
+            <AccessibleButton
+              title="Aplicar Equalização"
+              onPress={handleApplyEqualizer}
+              variant="primary"
+              disabled={isProcessing}
+              accessibilityLabel="Aplicar configurações de equalização ao áudio"
+              icon={<Ionicons name="musical-notes" size={20} color="#ffffff" />}
+              style={styles.actionButton}
+            />
           </View>
 
           {/* Noise Reduction Section */}
@@ -333,7 +496,7 @@ const AdvancedAudioScreen: React.FC = () => {
               accessible={true}
               accessibilityRole="header"
             >
-              Redução de Ruído
+              Redução de Ruído em Tempo Real
             </Text>
             
             <Text
@@ -345,7 +508,7 @@ const AdvancedAudioScreen: React.FC = () => {
               ]}
               accessible={true}
             >
-              Remove ruídos de fundo e interferências indesejadas do áudio.
+              Ajuste a redução de ruído em tempo real durante a reprodução.
             </Text>
 
             <View style={styles.noiseControl}>
@@ -357,22 +520,22 @@ const AdvancedAudioScreen: React.FC = () => {
                 ]}
                 accessible={true}
               >
-                Intensidade: {Math.round(noiseReduction)}%
+                Intensidade: {Math.round(realtimeNoiseReduction)}%
               </Text>
               <Slider
                 style={styles.noiseSlider}
-                value={noiseReduction}
+                value={realtimeNoiseReduction}
                 minimumValue={0}
                 maximumValue={100}
                 step={5}
-                onValueChange={setNoiseReduction}
+                onValueChange={setRealtimeNoiseReduction}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
                 thumbStyle={{ backgroundColor: '#4a90e2' }}
                 accessible={true}
-                accessibilityLabel="Controle de intensidade da redução de ruído"
+                accessibilityLabel="Controle de intensidade da redução de ruído em tempo real"
                 accessibilityHint="Deslize para ajustar intensidade de 0 a 100 por cento"
-                accessibilityValue={{ text: `${Math.round(noiseReduction)} por cento` }}
+                accessibilityValue={{ text: `${Math.round(realtimeNoiseReduction)} por cento` }}
               />
             </View>
 
@@ -382,7 +545,7 @@ const AdvancedAudioScreen: React.FC = () => {
               variant="primary"
               disabled={isProcessing}
               accessibilityLabel="Aplicar redução de ruído ao áudio"
-              accessibilityHint={`Redução com intensidade de ${Math.round(noiseReduction)}%`}
+              accessibilityHint={`Redução com intensidade de ${Math.round(realtimeNoiseReduction)}%`}
               icon={<Ionicons name="remove-circle" size={20} color="#ffffff" />}
               style={styles.noiseButton}
             />
@@ -406,14 +569,14 @@ const AdvancedAudioScreen: React.FC = () => {
               <AccessibleButton
                 title="Voz Clara"
                 onPress={() => {
-                  setLowFreq(-2);
-                  setMidFreq(3);
-                  setHighFreq(2);
-                  setNoiseReduction(60);
+                  setRealtimeLowFreq(-2);
+                  setRealtimeMidFreq(3);
+                  setRealtimeHighFreq(2);
+                  setRealtimeNoiseReduction(60);
                 }}
                 variant="secondary"
                 accessibilityLabel="Aplicar preset para voz clara"
-                accessibilityHint="Otimiza para clareza de voz"
+                accessibilityHint="Otimiza para clareza de voz com aplicação em tempo real"
                 icon={<Ionicons name="mic" size={16} color="#ffffff" />}
                 style={styles.presetButton}
               />
@@ -421,14 +584,14 @@ const AdvancedAudioScreen: React.FC = () => {
               <AccessibleButton
                 title="Música"
                 onPress={() => {
-                  setLowFreq(2);
-                  setMidFreq(0);
-                  setHighFreq(1);
-                  setNoiseReduction(20);
+                  setRealtimeLowFreq(2);
+                  setRealtimeMidFreq(0);
+                  setRealtimeHighFreq(1);
+                  setRealtimeNoiseReduction(20);
                 }}
                 variant="secondary"
                 accessibilityLabel="Aplicar preset para música"
-                accessibilityHint="Otimiza para reprodução musical"
+                accessibilityHint="Otimiza para reprodução musical com aplicação em tempo real"
                 icon={<Ionicons name="musical-note" size={16} color="#ffffff" />}
                 style={styles.presetButton}
               />
@@ -438,33 +601,68 @@ const AdvancedAudioScreen: React.FC = () => {
               <AccessibleButton
                 title="Podcast"
                 onPress={() => {
-                  setLowFreq(-3);
-                  setMidFreq(4);
-                  setHighFreq(1);
-                  setNoiseReduction(80);
+                  setRealtimeLowFreq(-3);
+                  setRealtimeMidFreq(4);
+                  setRealtimeHighFreq(1);
+                  setRealtimeNoiseReduction(80);
                 }}
                 variant="secondary"
                 accessibilityLabel="Aplicar preset para podcast"
-                accessibilityHint="Otimiza para gravações de fala"
+                accessibilityHint="Otimiza para gravações de fala com aplicação em tempo real"
                 icon={<Ionicons name="headset" size={16} color="#ffffff" />}
                 style={styles.presetButton}
               />
               
               <AccessibleButton
-                title="Limpar Tudo"
-                onPress={() => {
-                  setLowFreq(0);
-                  setMidFreq(0);
-                  setHighFreq(0);
-                  setNoiseReduction(0);
-                }}
+                title="Resetar Tudo"
+                onPress={resetAllEffects}
                 variant="danger"
-                accessibilityLabel="Limpar todas as configurações"
-                accessibilityHint="Restaura valores padrão"
-                icon={<Ionicons name="trash" size={16} color="#ffffff" />}
+                accessibilityLabel="Resetar todas as configurações"
+                accessibilityHint="Restaura valores padrão e remove todos os efeitos"
+                icon={<Ionicons name="refresh" size={16} color="#ffffff" />}
                 style={styles.presetButton}
               />
             </View>
+          </View>
+
+          {/* Export Section */}
+          <View style={styles.exportSection}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                fontSize === 'large' && styles.largeFontSize,
+                isHighContrast && styles.highContrastText,
+              ]}
+              accessible={true}
+              accessibilityRole="header"
+            >
+              Exportar Áudio Processado
+            </Text>
+            
+            <View style={styles.formatSelection}>
+              {(['wav', 'mp3', 'flac', 'aac'] as const).map((format) => (
+                <AccessibleButton
+                  key={format}
+                  title={format.toUpperCase()}
+                  onPress={() => setExportFormat(format)}
+                  variant={exportFormat === format ? 'primary' : 'secondary'}
+                  accessibilityLabel={`Selecionar formato ${format.toUpperCase()}`}
+                  accessibilityState={{ selected: exportFormat === format }}
+                  style={styles.formatButton}
+                />
+              ))}
+            </View>
+            
+            <AccessibleButton
+              title={`Exportar como ${exportFormat.toUpperCase()}`}
+              onPress={handleExportAudio}
+              variant="primary"
+              disabled={isProcessing}
+              accessibilityLabel={`Exportar áudio processado no formato ${exportFormat.toUpperCase()}`}
+              accessibilityHint="Salva o áudio com todas as modificações aplicadas"
+              icon={<Ionicons name="download" size={20} color="#ffffff" />}
+              style={styles.exportButton}
+            />
           </View>
 
           {isProcessing && (
@@ -563,6 +761,12 @@ const styles = StyleSheet.create({
   },
   
   // Sections
+  playbackSection: {
+    marginBottom: 32,
+  },
+  volumeSection: {
+    marginBottom: 32,
+  },
   equalizerSection: {
     marginBottom: 32,
   },
@@ -570,6 +774,9 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   presetsSection: {
+    marginBottom: 32,
+  },
+  exportSection: {
     marginBottom: 32,
   },
   sectionTitle: {
@@ -585,6 +792,58 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   
+  // Playback controls
+  playbackControls: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 12,
+  },
+  playButton: {
+    flex: 1,
+    maxWidth: 150,
+  },
+  stopButton: {
+    flex: 1,
+    maxWidth: 150,
+  },
+  
+  // Progress
+  progressContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  progressSlider: {
+    flex: 1,
+    height: 40,
+  },
+  timeText: {
+    fontSize: 14,
+    color: '#b8b8b8',
+    minWidth: 50,
+    textAlign: 'center',
+  },
+  
+  // Volume
+  volumeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 8,
+  },
+  volumeSlider: {
+    flex: 1,
+    height: 40,
+  },
+  volumeText: {
+    fontSize: 16,
+    color: '#ffffff',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  
   // Equalizer
   frequencyControl: {
     marginBottom: 20,
@@ -596,17 +855,6 @@ const styles = StyleSheet.create({
   },
   frequencySlider: {
     height: 40,
-  },
-  equalizerActions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 16,
-  },
-  actionButton: {
-    flex: 1,
-  },
-  resetButton: {
-    flex: 1,
   },
   
   // Noise reduction
@@ -636,6 +884,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     minHeight: 36,
+  },
+  
+  // Export
+  formatSelection: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 16,
+  },
+  formatButton: {
+    flex: 1,
+    minWidth: 70,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    minHeight: 36,
+  },
+  exportButton: {
+    marginTop: 8,
+  },
+  
+  // Actions
+  actionButton: {
+    marginTop: 16,
   },
   
   // Processing
