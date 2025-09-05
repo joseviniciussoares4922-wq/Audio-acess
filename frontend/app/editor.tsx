@@ -25,6 +25,7 @@ const AudioEditorScreen: React.FC = () => {
   const params = useLocalSearchParams();
   const [selectedAudioId] = useState(params.audioId as string);
   const [editorVolume, setEditorVolume] = useState(1.0);
+  const [displayVolume, setDisplayVolume] = useState(100); // For display purposes (0-200%)
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(0);
   const [audioProcessor] = useState(new AudioProcessor());
