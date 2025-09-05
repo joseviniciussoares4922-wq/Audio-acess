@@ -204,8 +204,14 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
   const seekTo = async (position: number): Promise<void> => {
     try {
       if (soundRef.current) {
-        await soundRef.current.setPositionAsync(position);
-        setCurrentPosition(position);
+        // Check if sound is loaded before seeking
+        const status = await soundRef.current.getStatusAsync();
+        if (status.isLoaded) {
+          await soundRef.current.setPositionAsync(position);
+          setCurrentPosition(position);
+        } else {
+          console.log('Cannot seek: audio not loaded');
+        }
       }
     } catch (error) {
       console.error('Error seeking audio:', error);
