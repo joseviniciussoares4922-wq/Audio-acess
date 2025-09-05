@@ -16,7 +16,7 @@ interface AudioEffectsContextType {
   setRealtimeHighFreq: (freq: number) => void;
   setRealtimeNoiseReduction: (reduction: number) => void;
   
-  // Apply changes with debounce to prevent audio stuttering
+  // Apply changes manually to prevent audio stuttering
   applyVolumeChange: () => Promise<void>;
   
   // Reset functions
@@ -32,39 +32,24 @@ interface AudioEffectsProviderProps {
 export const AudioEffectsProvider: React.FC<AudioEffectsProviderProps> = ({ children }) => {
   const { setVolume } = useAudio();
   
-  // Real-time effect states
+  // Real-time effect states (UI only, not applied to audio immediately)
   const [realtimeVolume, setRealtimeVolumeState] = useState(100); // 0-200%
   const [realtimeLowFreq, setRealtimeLowFreqState] = useState(0); // -10 to +10 dB
   const [realtimeMidFreq, setRealtimeMidFreqState] = useState(0);
   const [realtimeHighFreq, setRealtimeHighFreqState] = useState(0);
   const [realtimeNoiseReduction, setRealtimeNoiseReductionState] = useState(0); // 0-100%
 
-  // Debounce timer to prevent too frequent audio updates
-  const volumeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
+  // Simple setters that only update UI state
   const setRealtimeVolume = (volumePercent: number): void => {
     setRealtimeVolumeState(volumePercent);
-    
-    // Clear previous timeout
-    if (volumeTimeoutRef.current) {
-      clearTimeout(volumeTimeoutRef.current);
-    }
-    
-    // Set new timeout to apply volume change after user stops adjusting
-    volumeTimeoutRef.current = setTimeout(async () => {
-      try {
-        const actualVolume = Math.min(1.0, volumePercent / 100);
-        await setVolume(actualVolume);
-      } catch (error) {
-        console.log('Error applying debounced volume:', error);
-      }
-    }, 150); // Wait 150ms after user stops adjusting
+    // Don't apply immediately to prevent stuttering
   };
 
   const applyVolumeChange = async (): Promise<void> => {
     try {
       const actualVolume = Math.min(1.0, realtimeVolume / 100);
       await setVolume(actualVolume);
+      console.log(`Volume applied: ${realtimeVolume}%`);
     } catch (error) {
       console.log('Error applying volume change:', error);
     }
@@ -72,22 +57,22 @@ export const AudioEffectsProvider: React.FC<AudioEffectsProviderProps> = ({ chil
 
   const setRealtimeLowFreq = (freq: number): void => {
     setRealtimeLowFreqState(freq);
-    console.log(`Real-time Low Frequency adjustment: ${freq} dB`);
+    console.log(`Low Frequency set to: ${freq} dB (UI only)`);
   };
 
   const setRealtimeMidFreq = (freq: number): void => {
     setRealtimeMidFreqState(freq);
-    console.log(`Real-time Mid Frequency adjustment: ${freq} dB`);
+    console.log(`Mid Frequency set to: ${freq} dB (UI only)`);
   };
 
   const setRealtimeHighFreq = (freq: number): void => {
     setRealtimeHighFreqState(freq);
-    console.log(`Real-time High Frequency adjustment: ${freq} dB`);
+    console.log(`High Frequency set to: ${freq} dB (UI only)`);
   };
 
   const setRealtimeNoiseReduction = (reduction: number): void => {
     setRealtimeNoiseReductionState(reduction);
-    console.log(`Real-time Noise Reduction: ${reduction}%`);
+    console.log(`Noise Reduction set to: ${reduction}% (UI only)`);
   };
 
   const resetAllEffects = async (): Promise<void> => {
@@ -98,15 +83,10 @@ export const AudioEffectsProvider: React.FC<AudioEffectsProviderProps> = ({ chil
       setRealtimeHighFreqState(0);
       setRealtimeNoiseReductionState(0);
       
-      // Clear any pending volume timeout
-      if (volumeTimeoutRef.current) {
-        clearTimeout(volumeTimeoutRef.current);
-      }
-      
       // Reset volume to normal
       await setVolume(1.0);
       
-      console.log('All real-time effects reset');
+      console.log('All effects reset to default');
     } catch (error) {
       console.log('Error resetting effects:', error);
     }
