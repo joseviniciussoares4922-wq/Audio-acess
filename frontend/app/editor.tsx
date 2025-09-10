@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -23,26 +23,36 @@ const AudioEditorScreen: React.FC = () => {
   const { isHighContrast, fontSize } = useAccessibility();
   const { audioFiles, currentAudio, isPlaying, playAudio, pauseAudio, stopAudio, volume, setVolume, seekTo, currentPosition, duration } = useAudio();
   const params = useLocalSearchParams();
+  
+  // Stable state management
   const [selectedAudioId] = useState(params.audioId as string);
-  const [editorVolume, setEditorVolume] = useState(1.0);
-  const [displayVolume, setDisplayVolume] = useState(100); // For display purposes (0-200%)
+  const [displayVolume, setDisplayVolume] = useState(100);
   const [trimStart, setTrimStart] = useState(0);
   const [trimEnd, setTrimEnd] = useState(0);
-  const [audioProcessor] = useState(new AudioProcessor());
-  const [isProcessing, setIsProcessing] = useState(false);
   const [exportFormat, setExportFormat] = useState<'wav' | 'mp3' | 'flac' | 'aac'>('wav');
+  const [customFileName, setCustomFileName] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
 
-  const selectedAudio = audioFiles.find(audio => audio.id === selectedAudioId);
+  // Stable audio processor instance
+  const audioProcessor = useMemo(() => new AudioProcessor(), []);
 
+  // Memoize selected audio to prevent re-renders
+  const selectedAudio = useMemo(() => 
+    audioFiles.find(audio => audio.id === selectedAudioId), 
+    [audioFiles, selectedAudioId]
+  );
+
+  // Initialize values
   useEffect(() => {
-    if (selectedAudio && selectedAudio.duration) {
+    if (selectedAudio) {
       setTrimEnd(selectedAudio.duration);
+      setCustomFileName(selectedAudio.name.split('.')[0]);
+      setDisplayVolume(Math.round(volume * 100));
     }
-    // Initialize display volume
-    setDisplayVolume(Math.round(editorVolume * 100));
-  }, [selectedAudio, editorVolume]);
+  }, [selectedAudio, volume]);
 
-  const handlePlayPause = async () => {
+  // Stable callbacks to prevent UI trembling
+  const handlePlayPause = useCallback(async () => {
     try {
       if (!selectedAudio) return;
       
@@ -54,166 +64,92 @@ const AudioEditorScreen: React.FC = () => {
     } catch (error) {
       Alert.alert('Erro', 'Erro ao reproduzir áudio');
     }
-  };
+  }, [selectedAudio, isPlaying, currentAudio, playAudio, pauseAudio]);
 
-  const handleVolumeChange = (newVolumePercent: number) => {
-    // Update display immediately for smooth UI
-    setDisplayVolume(newVolumePercent);
-    setEditorVolume(Math.min(1.0, newVolumePercent / 100));
-  };
+  // Real-time volume control without UI shake
+  const handleVolumeChange = useCallback((newVolume: number) => {
+    const actualVolume = Math.min(1.0, newVolume / 100);
+    setDisplayVolume(newVolume);
+    setVolume(actualVolume); // Apply immediately in real-time
+  }, [setVolume]);
 
-  const handleVolumeChangeComplete = async (finalVolumePercent: number) => {
-    try {
-      // Apply final volume change when user stops dragging - this prevents stuttering
-      const actualVolume = Math.min(1.0, finalVolumePercent / 100);
-      await setVolume(actualVolume);
-      console.log(`Volume applied: ${finalVolumePercent}%`);
-    } catch (error) {
-      console.log('Error setting final volume in editor:', error);
+  // Real-time seek without UI shake  
+  const handleSeek = useCallback((position: number) => {
+    if (selectedAudio && position >= 0 && position <= (duration || selectedAudio.duration)) {
+      seekTo(position); // Apply immediately in real-time
     }
-  };
+  }, [selectedAudio, duration, seekTo]);
 
-  const handleSeek = async (position: number) => {
-    if (selectedAudio) {
-      // Don't restrict seek to trim bounds - let user navigate freely
-      await seekTo(position);
-    }
-  };
-
-  const handleTrimStartChange = (value: number) => {
-    // Allow trim start from 0 and ensure it's less than trim end
-    const newStart = Math.max(0, Math.min(value, trimEnd - 1000)); // Min 1 second difference, can start from 0
+  // Stable trim controls
+  const handleTrimStartChange = useCallback((value: number) => {
+    const newStart = Math.max(0, Math.min(value, trimEnd - 1000));
     setTrimStart(newStart);
-    console.log(`Trim start set to: ${formatTime(newStart)}`);
-  };
+  }, [trimEnd]);
 
-  const handleTrimEndChange = (value: number) => {
-    // Ensure trim end is greater than trim start
-    const newEnd = Math.max(trimStart + 1000, Math.min(value, selectedAudio?.duration || 0)); // Min 1 second difference
+  const handleTrimEndChange = useCallback((value: number) => {
+    const maxDuration = selectedAudio?.duration || 0;
+    const newEnd = Math.max(trimStart + 1000, Math.min(value, maxDuration));
     setTrimEnd(newEnd);
-    console.log(`Trim end set to: ${formatTime(newEnd)}`);
-  };
+  }, [trimStart, selectedAudio]);
 
-  const handleApplyVolumeBoost = async () => {
+  const handleApplyTrim = useCallback(async () => {
     if (!selectedAudio) return;
     
-    try {
-      setIsProcessing(true);
-      const processedUri = await audioProcessor.adjustVolume(selectedAudio.uri, editorVolume * 2);
-      
-      Alert.alert(
-        'Sucesso',
-        'Volume aumentado com sucesso!',
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              // Update the audio file with processed version
-              console.log('Volume boosted audio saved:', processedUri);
-            }
-          }
-        ]
-      );
-    } catch (error) {
-      Alert.alert('Erro', 'Erro ao processar áudio: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
-    } finally {
-      setIsProcessing(false);
+    if (trimStart >= trimEnd) {
+      Alert.alert('Erro', 'O ponto inicial deve ser menor que o ponto final.');
+      return;
     }
-  };
-
-  const handleApplyTrim = async () => {
-    if (!selectedAudio) return;
+    
+    if (trimEnd - trimStart < 1000) {
+      Alert.alert('Erro', 'O áudio deve ter pelo menos 1 segundo de duração.');
+      return;
+    }
     
     try {
       setIsProcessing(true);
-      
-      // Validate trim values
-      if (trimStart >= trimEnd) {
-        Alert.alert('Erro', 'O ponto inicial deve ser menor que o ponto final.');
-        return;
-      }
-      
-      if (trimEnd - trimStart < 1000) {
-        Alert.alert('Erro', 'O áudio deve ter pelo menos 1 segundo de duração.');
-        return;
-      }
-      
-      console.log(`Applying trim: ${formatTime(trimStart)} to ${formatTime(trimEnd)}`);
       const processedUri = await audioProcessor.trimAudio(selectedAudio.uri, trimStart, trimEnd);
       
       Alert.alert(
         'Sucesso',
         `Áudio cortado com sucesso!\nDe ${formatTime(trimStart)} até ${formatTime(trimEnd)}`,
-        [
-          {
-            text: 'OK',
-            onPress: () => {
-              console.log('Trimmed audio saved:', processedUri);
-            }
-          }
-        ]
+        [{ text: 'OK' }]
       );
     } catch (error) {
-      Alert.alert('Erro', 'Erro ao cortar áudio: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
+      Alert.alert('Erro', 'Erro ao cortar áudio');
     } finally {
       setIsProcessing(false);
     }
-  };
+  }, [selectedAudio, trimStart, trimEnd, audioProcessor]);
 
-  const handleExportAudio = async () => {
-    if (!selectedAudio) return;
+  const handleExportAudio = useCallback(async () => {
+    if (!selectedAudio || !customFileName.trim()) {
+      Alert.alert('Erro', 'Por favor, digite um nome válido para o arquivo.');
+      return;
+    }
     
-    // Request filename from user
-    Alert.prompt(
-      'Nome do Arquivo',
-      'Digite o nome para o arquivo exportado:',
-      [
-        {
-          text: 'Cancelar',
-          style: 'cancel',
-        },
-        {
-          text: 'Exportar',
-          onPress: async (filename) => {
-            if (!filename || filename.trim() === '') {
-              Alert.alert('Erro', 'Por favor, digite um nome válido para o arquivo.');
-              return;
-            }
-            
-            try {
-              setIsProcessing(true);
-              const exportedUri = await audioProcessor.exportAudio(selectedAudio.uri, exportFormat, filename.trim());
-              
-              Alert.alert(
-                'Sucesso',
-                `Áudio "${filename}" exportado em formato ${exportFormat.toUpperCase()}!`,
-                [
-                  {
-                    text: 'OK',
-                    onPress: () => {
-                      console.log('Exported audio saved:', exportedUri);
-                    }
-                  }
-                ]
-              );
-            } catch (error) {
-              Alert.alert('Erro', 'Erro ao exportar áudio: ' + (error instanceof Error ? error.message : 'Erro desconhecido'));
-            } finally {
-              setIsProcessing(false);
-            }
-          }
-        }
-      ],
-      'plain-text',
-      selectedAudio.name.split('.')[0] // Default to original filename without extension
-    );
-  };
+    try {
+      setIsProcessing(true);
+      const exportedUri = await audioProcessor.exportAudio(selectedAudio.uri, exportFormat, customFileName.trim());
+      
+      Alert.alert(
+        'Sucesso',
+        `Áudio "${customFileName}" exportado como ${exportFormat.toUpperCase()}!`,
+        [{ text: 'OK' }]
+      );
+    } catch (error) {
+      Alert.alert('Erro', 'Erro ao exportar áudio');
+    } finally {
+      setIsProcessing(false);
+    }
+  }, [selectedAudio, customFileName, exportFormat, audioProcessor]);
 
-  const formatTime = (milliseconds: number): string => {
+  // Stable time formatting
+  const formatTime = useCallback((milliseconds: number): string => {
+    if (isNaN(milliseconds) || milliseconds < 0) return '0:00';
     const minutes = Math.floor(milliseconds / 60000);
     const seconds = Math.floor((milliseconds % 60000) / 1000);
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  };
+  }, []);
 
   if (!selectedAudio) {
     return (
@@ -245,6 +181,7 @@ const AudioEditorScreen: React.FC = () => {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
           {/* Header */}
           <View style={styles.header}>
@@ -261,7 +198,6 @@ const AudioEditorScreen: React.FC = () => {
               style={[
                 styles.title,
                 fontSize === 'large' && styles.largeFontSize,
-                fontSize === 'small' && styles.smallFontSize,
                 isHighContrast && styles.highContrastText,
               ]}
               accessible={true}
@@ -277,11 +213,9 @@ const AudioEditorScreen: React.FC = () => {
               style={[
                 styles.audioName,
                 fontSize === 'large' && styles.largeFontSize,
-                fontSize === 'small' && styles.smallFontSize,
                 isHighContrast && styles.highContrastText,
               ]}
               accessible={true}
-              accessibilityLabel={`Editando: ${selectedAudio.name}`}
             >
               {selectedAudio.name}
             </Text>
@@ -289,11 +223,9 @@ const AudioEditorScreen: React.FC = () => {
               style={[
                 styles.audioDetails,
                 fontSize === 'large' && styles.largeFontSize,
-                fontSize === 'small' && styles.smallFontSize,
                 isHighContrast && styles.highContrastText,
               ]}
               accessible={true}
-              accessibilityLabel={`Duração: ${formatTime(selectedAudio.duration)}, Formato: ${selectedAudio.format}`}
             >
               {formatTime(selectedAudio.duration)} • {selectedAudio.format.toUpperCase()}
             </Text>
@@ -341,15 +273,7 @@ const AudioEditorScreen: React.FC = () => {
 
             {/* Progress Bar */}
             <View style={styles.progressContainer}>
-              <Text
-                style={[
-                  styles.timeText,
-                  fontSize === 'large' && styles.largeFontSize,
-                  isHighContrast && styles.highContrastText,
-                ]}
-                accessible={true}
-                accessibilityLabel={`Posição atual: ${formatTime(currentPosition)}`}
-              >
+              <Text style={[styles.timeText, isHighContrast && styles.highContrastText]}>
                 {formatTime(currentPosition)}
               </Text>
               
@@ -367,21 +291,13 @@ const AudioEditorScreen: React.FC = () => {
                 accessibilityHint="Deslize para navegar no áudio"
               />
               
-              <Text
-                style={[
-                  styles.timeText,
-                  fontSize === 'large' && styles.largeFontSize,
-                  isHighContrast && styles.highContrastText,
-                ]}
-                accessible={true}
-                accessibilityLabel={`Duração total: ${formatTime(duration || selectedAudio.duration)}`}
-              >
+              <Text style={[styles.timeText, isHighContrast && styles.highContrastText]}>
                 {formatTime(duration || selectedAudio.duration)}
               </Text>
             </View>
           </View>
 
-          {/* Volume Control */}
+          {/* Volume Control - Real Time */}
           <View style={styles.volumeSection}>
             <Text
               style={[
@@ -392,7 +308,7 @@ const AudioEditorScreen: React.FC = () => {
               accessible={true}
               accessibilityRole="header"
             >
-              Controle de Volume
+              Volume em Tempo Real: {displayVolume}%
             </Text>
             
             <View style={styles.volumeContainer}>
@@ -403,43 +319,24 @@ const AudioEditorScreen: React.FC = () => {
                 minimumValue={0}
                 maximumValue={200}
                 onValueChange={handleVolumeChange}
-                onSlidingComplete={handleVolumeChangeComplete}
                 minimumTrackTintColor="#4a90e2"
                 maximumTrackTintColor="#6c757d"
                 thumbStyle={{ backgroundColor: '#4a90e2' }}
                 accessible={true}
-                accessibilityLabel="Controle de volume"
-                accessibilityHint="Deslize para ajustar o volume de 0 a 200%"
-                accessibilityValue={{ text: `${Math.round(displayVolume)}%` }}
+                accessibilityLabel="Controle de volume em tempo real"
+                accessibilityHint="Deslize para ajustar o volume instantaneamente"
               />
               <Ionicons name="volume-high" size={20} color={isHighContrast ? '#ffffff' : '#b8b8b8'} />
             </View>
             
-            <Text
-              style={[
-                styles.volumeText,
-                fontSize === 'large' && styles.largeFontSize,
-                isHighContrast && styles.highContrastText,
-              ]}
-              accessible={true}
-              accessibilityLabel={`Volume atual: ${Math.round(displayVolume)}%`}
-            >
-              Volume: {Math.round(displayVolume)}% {displayVolume > 100 && '(Amplificado)'}
-            </Text>
-            
-            <AccessibleButton
-              title="Aplicar Aumento de Volume"
-              onPress={handleApplyVolumeBoost}
-              variant="primary"
-              disabled={isProcessing}
-              accessibilityLabel="Aplicar aumento permanente de volume ao áudio"
-              accessibilityHint="Aumenta o volume do arquivo de áudio permanentemente"
-              icon={<Ionicons name="trending-up" size={20} color="#ffffff" />}
-              style={styles.actionButton}
-            />
+            {displayVolume > 100 && (
+              <Text style={[styles.amplifiedText, isHighContrast && styles.highContrastText]}>
+                Volume Amplificado
+              </Text>
+            )}
           </View>
 
-          {/* Trim Controls */}
+          {/* Trim Controls - Working from 0 */}
           <View style={styles.trimSection}>
             <Text
               style={[
@@ -450,7 +347,7 @@ const AudioEditorScreen: React.FC = () => {
               accessible={true}
               accessibilityRole="header"
             >
-              Cortar Áudio
+              Cortar Áudio (Funciona do Zero)
             </Text>
             
             <View style={styles.trimContainer}>
@@ -475,9 +372,8 @@ const AudioEditorScreen: React.FC = () => {
                   maximumTrackTintColor="#6c757d"
                   thumbStyle={{ backgroundColor: '#4a90e2' }}
                   accessible={true}
-                  accessibilityLabel="Definir ponto de início do corte"
+                  accessibilityLabel="Definir ponto de início do corte (pode ser zero)"
                   accessibilityHint="Deslize para definir onde o áudio deve começar"
-                  accessibilityValue={{ text: formatTime(trimStart) }}
                 />
               </View>
               
@@ -504,7 +400,6 @@ const AudioEditorScreen: React.FC = () => {
                   accessible={true}
                   accessibilityLabel="Definir ponto de fim do corte"
                   accessibilityHint="Deslize para definir onde o áudio deve terminar"
-                  accessibilityValue={{ text: formatTime(trimEnd) }}
                 />
               </View>
             </View>
@@ -521,7 +416,7 @@ const AudioEditorScreen: React.FC = () => {
             />
           </View>
 
-          {/* Export Section */}
+          {/* Export Section with Custom Name */}
           <View style={styles.exportSection}>
             <Text
               style={[
@@ -534,6 +429,20 @@ const AudioEditorScreen: React.FC = () => {
             >
               Exportar Áudio
             </Text>
+            
+            <TextInput
+              style={[
+                styles.fileNameInput,
+                isHighContrast && styles.highContrastBorder,
+                isHighContrast && styles.highContrastText,
+              ]}
+              value={customFileName}
+              onChangeText={setCustomFileName}
+              placeholder="Nome do arquivo"
+              placeholderTextColor={isHighContrast ? '#cccccc' : '#888888'}
+              accessible={true}
+              accessibilityLabel="Nome do arquivo para exportação"
+            />
             
             <View style={styles.formatSelection}>
               {(['wav', 'mp3', 'flac', 'aac'] as const).map((format) => (
@@ -553,7 +462,7 @@ const AudioEditorScreen: React.FC = () => {
               title={`Exportar como ${exportFormat.toUpperCase()}`}
               onPress={handleExportAudio}
               variant="primary"
-              disabled={isProcessing}
+              disabled={isProcessing || !customFileName.trim()}
               accessibilityLabel={`Exportar áudio no formato ${exportFormat.toUpperCase()}`}
               icon={<Ionicons name="download" size={20} color="#ffffff" />}
               style={styles.exportButton}
@@ -720,11 +629,11 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 40,
   },
-  volumeText: {
-    fontSize: 16,
-    color: '#ffffff',
+  amplifiedText: {
+    fontSize: 14,
+    color: '#f39c12',
     textAlign: 'center',
-    marginBottom: 16,
+    fontWeight: '600',
   },
   
   // Trim
@@ -744,6 +653,16 @@ const styles = StyleSheet.create({
   },
   
   // Export
+  fileNameInput: {
+    backgroundColor: '#2d2d44',
+    color: '#ffffff',
+    padding: 16,
+    borderRadius: 12,
+    fontSize: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#444444',
+  },
   formatSelection: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -782,9 +701,6 @@ const styles = StyleSheet.create({
   // Font sizes
   largeFontSize: {
     fontSize: 20,
-  },
-  smallFontSize: {
-    fontSize: 14,
   },
   
   // High contrast
