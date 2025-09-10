@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useRef, useCallback, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useRef, ReactNode } from 'react';
 import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
@@ -23,8 +23,8 @@ interface AudioContextType {
   playAudio: (audioFile: AudioFile) => Promise<void>;
   pauseAudio: () => Promise<void>;
   stopAudio: () => Promise<void>;
-  setVolume: (volume: number) => void; // Changed to sync for real-time
-  seekTo: (position: number) => void; // Changed to sync for real-time
+  setVolume: (volume: number) => void;
+  seekTo: (position: number) => void;
   removeAudio: (audioId: string) => void;
   clearAllAudio: () => void;
   getOutputDirectory: () => Promise<string>;
@@ -47,8 +47,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
   const soundRef = useRef<Audio.Sound | null>(null);
   const positionInterval = useRef<NodeJS.Timeout | null>(null);
 
-  // Create app directory if it doesn't exist
-  const getOutputDirectory = useCallback(async (): Promise<string> => {
+  const getOutputDirectory = async (): Promise<string> => {
     const appDir = `${FileSystem.documentDirectory}Audio Acess/`;
     const dirInfo = await FileSystem.getInfoAsync(appDir);
     
@@ -57,9 +56,9 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
     }
     
     return appDir;
-  }, []);
+  };
 
-  const importAudio = useCallback(async (): Promise<void> => {
+  const importAudio = async (): Promise<void> => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['audio/*'],
@@ -71,7 +70,6 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
         const asset = result.assets[0];
         const fileInfo = await FileSystem.getInfoAsync(asset.uri);
         
-        // Get audio duration
         const { sound } = await Audio.Sound.createAsync({ uri: asset.uri });
         const status = await sound.getStatusAsync();
         let audioDuration = 0;
@@ -97,16 +95,15 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
       console.error('Error importing audio:', error);
       throw new Error('Erro ao importar áudio. Verifique se o arquivo é um formato válido.');
     }
-  }, []);
+  };
 
-  const playAudio = useCallback(async (audioFile: AudioFile): Promise<void> => {
+  const playAudio = async (audioFile: AudioFile): Promise<void> => {
     try {
-      // Simple cleanup
       if (soundRef.current) {
         try {
           await soundRef.current.unloadAsync();
         } catch (e) {
-          console.log('Cleanup error:', e);
+          // Ignore cleanup errors
         }
       }
 
@@ -114,32 +111,36 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
         clearInterval(positionInterval.current);
       }
 
-      // Simple audio session setup
+      // Enhanced audio configuration for headphones
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
-        staysActiveInBackground: false,
+        staysActiveInBackground: true,
         playsInSilentModeIOS: true,
         shouldDuckAndroid: false,
         playThroughEarpieceAndroid: false,
+        interruptionModeIOS: Audio.INTERRUPTION_MODE_IOS_DO_NOT_MIX,
+        interruptionModeAndroid: Audio.INTERRUPTION_MODE_ANDROID_DO_NOT_MIX,
       });
 
-      // Load and play
       const { sound } = await Audio.Sound.createAsync(
         { uri: audioFile.uri },
-        { shouldPlay: true, volume: volume, isLooping: false }
+        { 
+          shouldPlay: true, 
+          volume: volume,
+          rate: 1.0,
+          shouldCorrectPitch: true
+        }
       );
       
       soundRef.current = sound;
       setCurrentAudio(audioFile);
       setIsPlaying(true);
 
-      // Get initial status
       const status = await sound.getStatusAsync();
       if (status.isLoaded) {
         setDuration(status.durationMillis || audioFile.duration);
       }
 
-      // Simple position tracking
       positionInterval.current = setInterval(async () => {
         if (soundRef.current) {
           try {
@@ -157,16 +158,16 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
             // Ignore status errors
           }
         }
-      }, 1000);
+      }, 500);
 
     } catch (error) {
       console.error('Error playing audio:', error);
       setIsPlaying(false);
       throw new Error('Erro ao reproduzir áudio.');
     }
-  }, [volume]);
+  };
 
-  const pauseAudio = useCallback(async (): Promise<void> => {
+  const pauseAudio = async (): Promise<void> => {
     try {
       if (soundRef.current) {
         await soundRef.current.pauseAsync();
@@ -175,9 +176,9 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
     } catch (error) {
       console.error('Error pausing audio:', error);
     }
-  }, []);
+  };
 
-  const stopAudio = useCallback(async (): Promise<void> => {
+  const stopAudio = async (): Promise<void> => {
     try {
       if (soundRef.current) {
         await soundRef.current.stopAsync();
@@ -191,46 +192,44 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
     } catch (error) {
       console.error('Error stopping audio:', error);
     }
-  }, []);
+  };
 
-  // Real-time volume control
-  const setVolume = useCallback((newVolume: number): void => {
+  // SIMPLE volume control - no loops
+  const setVolume = (newVolume: number): void => {
     const clampedVolume = Math.max(0.0, Math.min(1.0, newVolume));
     setVolumeState(clampedVolume);
     
-    // Apply immediately if sound is playing
     if (soundRef.current) {
       soundRef.current.setVolumeAsync(clampedVolume).catch(() => {
-        // Ignore errors for real-time updates
+        // Ignore errors
       });
     }
-  }, []);
+  };
 
-  // Real-time seek control
-  const seekTo = useCallback((position: number): void => {
+  // SIMPLE seek control - no loops
+  const seekTo = (position: number): void => {
     setCurrentPosition(position);
     
-    // Apply immediately if sound is loaded
     if (soundRef.current) {
       soundRef.current.setPositionAsync(position).catch(() => {
-        // Ignore errors for real-time updates
+        // Ignore errors
       });
     }
-  }, []);
+  };
 
-  const removeAudio = useCallback((audioId: string): void => {
+  const removeAudio = (audioId: string): void => {
     setAudioFiles(prev => prev.filter(audio => audio.id !== audioId));
     if (currentAudio?.id === audioId) {
       stopAudio();
       setCurrentAudio(null);
     }
-  }, [currentAudio, stopAudio]);
+  };
 
-  const clearAllAudio = useCallback((): void => {
+  const clearAllAudio = (): void => {
     stopAudio();
     setAudioFiles([]);
     setCurrentAudio(null);
-  }, [stopAudio]);
+  };
 
   const value: AudioContextType = {
     currentAudio,
