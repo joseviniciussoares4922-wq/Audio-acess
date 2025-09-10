@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useRef, useCallback, ReactNode } from 'react';
 import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
@@ -23,8 +23,8 @@ interface AudioContextType {
   playAudio: (audioFile: AudioFile) => Promise<void>;
   pauseAudio: () => Promise<void>;
   stopAudio: () => Promise<void>;
-  setVolume: (volume: number) => Promise<void>;
-  seekTo: (position: number) => Promise<void>;
+  setVolume: (volume: number) => void; // Changed to sync for real-time
+  seekTo: (position: number) => void; // Changed to sync for real-time
   removeAudio: (audioId: string) => void;
   clearAllAudio: () => void;
   getOutputDirectory: () => Promise<string>;
@@ -48,7 +48,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
   const positionInterval = useRef<NodeJS.Timeout | null>(null);
 
   // Create app directory if it doesn't exist
-  const getOutputDirectory = async (): Promise<string> => {
+  const getOutputDirectory = useCallback(async (): Promise<string> => {
     const appDir = `${FileSystem.documentDirectory}Audio Acess/`;
     const dirInfo = await FileSystem.getInfoAsync(appDir);
     
@@ -57,9 +57,9 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
     }
     
     return appDir;
-  };
+  }, []);
 
-  const importAudio = async (): Promise<void> => {
+  const importAudio = useCallback(async (): Promise<void> => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ['audio/*'],
@@ -97,174 +97,140 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
       console.error('Error importing audio:', error);
       throw new Error('Erro ao importar áudio. Verifique se o arquivo é um formato válido.');
     }
-  };
+  }, []);
 
-  const playAudio = async (audioFile: AudioFile): Promise<void> => {
+  const playAudio = useCallback(async (audioFile: AudioFile): Promise<void> => {
     try {
-      // Stop and cleanup current audio if playing
+      // Simple cleanup
       if (soundRef.current) {
         try {
           await soundRef.current.unloadAsync();
-        } catch (unloadError) {
-          console.log('Error unloading previous sound:', unloadError);
+        } catch (e) {
+          console.log('Cleanup error:', e);
         }
-        soundRef.current = null;
       }
 
       if (positionInterval.current) {
         clearInterval(positionInterval.current);
-        positionInterval.current = null;
       }
 
-      // Reset states
-      setIsPlaying(false);
-      setCurrentPosition(0);
-      setDuration(0);
-
-      // Configure audio session
+      // Simple audio session setup
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: false,
-        staysActiveInBackground: false, // Changed to false to prevent conflicts
+        staysActiveInBackground: false,
         playsInSilentModeIOS: true,
-        shouldDuckAndroid: false, // Changed to false to prevent conflicts
+        shouldDuckAndroid: false,
         playThroughEarpieceAndroid: false,
       });
 
-      // Load the new audio
-      console.log('Loading audio:', audioFile.name);
+      // Load and play
       const { sound } = await Audio.Sound.createAsync(
         { uri: audioFile.uri },
-        { shouldPlay: false, volume: volume }
+        { shouldPlay: true, volume: volume, isLooping: false }
       );
       
       soundRef.current = sound;
       setCurrentAudio(audioFile);
+      setIsPlaying(true);
 
-      // Wait a moment for the sound to fully load
-      await new Promise(resolve => setTimeout(resolve, 100));
-
-      // Check if sound is loaded before playing
+      // Get initial status
       const status = await sound.getStatusAsync();
       if (status.isLoaded) {
         setDuration(status.durationMillis || audioFile.duration);
-        
-        // Start playing
-        await sound.playAsync();
-        setIsPlaying(true);
-        console.log('Audio started playing:', audioFile.name);
-
-        // Update position every second
-        positionInterval.current = setInterval(async () => {
-          if (soundRef.current) {
-            try {
-              const currentStatus = await soundRef.current.getStatusAsync();
-              if (currentStatus.isLoaded) {
-                setCurrentPosition(currentStatus.positionMillis || 0);
-                
-                if (currentStatus.didJustFinish) {
-                  setIsPlaying(false);
-                  setCurrentPosition(0);
-                  if (positionInterval.current) {
-                    clearInterval(positionInterval.current);
-                    positionInterval.current = null;
-                  }
-                  console.log('Audio finished playing');
-                }
-              }
-            } catch (statusError) {
-              console.log('Error getting audio status:', statusError);
-            }
-          }
-        }, 500); // Reduced interval to 500ms for smoother updates
-
-      } else {
-        throw new Error('Audio failed to load properly');
       }
+
+      // Simple position tracking
+      positionInterval.current = setInterval(async () => {
+        if (soundRef.current) {
+          try {
+            const currentStatus = await soundRef.current.getStatusAsync();
+            if (currentStatus.isLoaded && !currentStatus.didJustFinish) {
+              setCurrentPosition(currentStatus.positionMillis || 0);
+            } else if (currentStatus.didJustFinish) {
+              setIsPlaying(false);
+              setCurrentPosition(0);
+              if (positionInterval.current) {
+                clearInterval(positionInterval.current);
+              }
+            }
+          } catch (e) {
+            // Ignore status errors
+          }
+        }
+      }, 1000);
 
     } catch (error) {
       console.error('Error playing audio:', error);
       setIsPlaying(false);
-      setCurrentAudio(null);
-      throw new Error('Erro ao reproduzir áudio. Tente novamente.');
+      throw new Error('Erro ao reproduzir áudio.');
     }
-  };
+  }, [volume]);
 
-  const pauseAudio = async (): Promise<void> => {
+  const pauseAudio = useCallback(async (): Promise<void> => {
     try {
       if (soundRef.current) {
         await soundRef.current.pauseAsync();
         setIsPlaying(false);
-        
-        if (positionInterval.current) {
-          clearInterval(positionInterval.current);
-          positionInterval.current = null;
-        }
       }
     } catch (error) {
       console.error('Error pausing audio:', error);
     }
-  };
+  }, []);
 
-  const stopAudio = async (): Promise<void> => {
+  const stopAudio = useCallback(async (): Promise<void> => {
     try {
       if (soundRef.current) {
         await soundRef.current.stopAsync();
         setIsPlaying(false);
         setCurrentPosition(0);
-        
-        if (positionInterval.current) {
-          clearInterval(positionInterval.current);
-          positionInterval.current = null;
-        }
+      }
+      
+      if (positionInterval.current) {
+        clearInterval(positionInterval.current);
       }
     } catch (error) {
       console.error('Error stopping audio:', error);
     }
-  };
+  }, []);
 
-  const setVolume = async (newVolume: number): Promise<void> => {
-    try {
-      // Ensure volume is within valid range (0.0 - 1.0)
-      const clampedVolume = Math.max(0.0, Math.min(1.0, newVolume));
-      setVolumeState(clampedVolume);
-      if (soundRef.current) {
-        await soundRef.current.setVolumeAsync(clampedVolume);
-      }
-    } catch (error) {
-      console.error('Error setting volume:', error);
+  // Real-time volume control
+  const setVolume = useCallback((newVolume: number): void => {
+    const clampedVolume = Math.max(0.0, Math.min(1.0, newVolume));
+    setVolumeState(clampedVolume);
+    
+    // Apply immediately if sound is playing
+    if (soundRef.current) {
+      soundRef.current.setVolumeAsync(clampedVolume).catch(() => {
+        // Ignore errors for real-time updates
+      });
     }
-  };
+  }, []);
 
-  const seekTo = async (position: number): Promise<void> => {
-    try {
-      if (soundRef.current) {
-        // Check if sound is loaded before seeking
-        const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) {
-          await soundRef.current.setPositionAsync(position);
-          setCurrentPosition(position);
-        } else {
-          console.log('Cannot seek: audio not loaded');
-        }
-      }
-    } catch (error) {
-      console.error('Error seeking audio:', error);
+  // Real-time seek control
+  const seekTo = useCallback((position: number): void => {
+    setCurrentPosition(position);
+    
+    // Apply immediately if sound is loaded
+    if (soundRef.current) {
+      soundRef.current.setPositionAsync(position).catch(() => {
+        // Ignore errors for real-time updates
+      });
     }
-  };
+  }, []);
 
-  const removeAudio = (audioId: string): void => {
+  const removeAudio = useCallback((audioId: string): void => {
     setAudioFiles(prev => prev.filter(audio => audio.id !== audioId));
     if (currentAudio?.id === audioId) {
       stopAudio();
       setCurrentAudio(null);
     }
-  };
+  }, [currentAudio, stopAudio]);
 
-  const clearAllAudio = (): void => {
+  const clearAllAudio = useCallback((): void => {
     stopAudio();
     setAudioFiles([]);
     setCurrentAudio(null);
-  };
+  }, [stopAudio]);
 
   const value: AudioContextType = {
     currentAudio,
